@@ -1,6 +1,6 @@
 [project]
 name = "track-anything"
-version = "0.1.0"
+version = "0.1.1"
 description = "EfficientTAM video object tracking (point/box prompt on frame 0), run on spark2 (DGX Spark, GB10)"
 license = "Apache-2.0"
 requires-python = ">=3.12,<3.13"

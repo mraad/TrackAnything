@@ -5,6 +5,7 @@ Bind is 127.0.0.1: reach it through `ssh -L` (see live_spark2.sh); browsers allo
 """
 
 import os
+import re
 
 os.environ.setdefault("TQDM_DISABLE", "1")  # EfficientTAM opens a progress bar per propagate call, i.e. per frame
 
@@ -12,6 +13,7 @@ import argparse
 import asyncio
 import inspect
 import json
+import socket
 import tempfile
 import time
 from collections import OrderedDict
@@ -526,7 +528,11 @@ def make_app(trackers, model, detector=None):
     # mutable dict: aiohttp freezes app keys after startup
     app["state"] = {"model": model, "trackers": trackers, "detector": detector, "viewer": False}
     page = Path(__file__).with_name("live.html")
-    app.router.add_get("/", lambda _: web.FileResponse(page))
+    # HOST: ssh alias from the launcher, else the machine's own name
+    host = os.environ.get("TRACK_HOST") or socket.gethostname().split(".")[0]
+    host = re.sub(r"[^\w.-]", "", host)  # lands in HTML text and in JS strings: keep only name characters
+    html = page.read_text().replace("__HOST__", host)
+    app.router.add_get("/", lambda _: web.Response(text=html, content_type="text/html"))
     app.router.add_get("/ws", ws_handler)
     return app
 

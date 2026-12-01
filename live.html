@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Track Anything</title>
+<title>Track Anything · __HOST__</title>
 <style>
   :root {
     color-scheme: dark;
@@ -104,7 +104,7 @@
 </head>
 <body>
 <header>
-  <h1>Track Anything <small>Mac camera → spark2</small></h1>
+  <h1>Track Anything <small>Mac camera → __HOST__</small></h1>
   <span id="conn" class="pill" data-state="wait" role="status">Starting camera…</span>
 </header>
 <main>
@@ -311,7 +311,7 @@ function selectModel(id) {
 function connect() {
   ws = new WebSocket(`ws://${location.host}/ws`);
   ws.binaryType = 'arraybuffer';
-  pill('wait', 'Connecting to spark2…');
+  pill('wait', 'Connecting to __HOST__…');
   ws.onopen = () => sendFrame();
   ws.onmessage = (e) => {
     if (typeof e.data !== 'string') { showMask(new Uint16Array(e.data), info.w, info.h, info.areas.length); return onReply(); }
@@ -346,7 +346,7 @@ function connect() {
     if (e.code === 4001) {  // live.BUSY: the server serves one viewer (one shared tracker); retry until it is free
       pill('down', 'Busy · retrying');
       notice('Another tab or browser is connected. Close it to use this page.', true);
-    } else pill('down', 'spark2 offline · retrying');
+    } else pill('down', '__HOST__ offline · retrying');
     setTimeout(connect, 2000);
   };
 }
