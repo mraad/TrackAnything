@@ -195,6 +195,7 @@ def redetect_loop(tracker, detector, video, names, every, threshold, out):
     fps_in, writer = cap.get(cv2.CAP_PROP_FPS) or 25.0, None
     masks, areas, empty = None, None, {}  # masks of the last frame, in tracker.ids order; frames each id has been empty
     boxes = {}  # id -> [(frame, box of the mask)], for the tracks JSON
+    export, lives = {}, 0  # tracker id -> id in the tracks JSON: the tracker starts again at 1 after all objects ended
     stats = dict(frames=0, added=0, ended=0, duplicates=0, too_big=0, most=0, detect_s=0.0, area0=0.0)
     t0 = time.perf_counter()
     while True:
@@ -213,6 +214,10 @@ def redetect_loop(tracker, detector, video, names, every, threshold, out):
             stats["detect_s"] += time.perf_counter() - t1
         logits = tracker.step(rgb)
         ids = list(tracker.ids)
+        for k in ids:
+            if k not in known or k not in export:  # a new object, also when its tracker id was used before
+                lives += 1
+                export[k] = lives
         if logits is None:
             masks, areas, pixels = None, None, []
         else:
@@ -245,7 +250,7 @@ def redetect_loop(tracker, detector, video, names, every, threshold, out):
         if masks is not None:
             for k, a, b in zip(ids, pixels, mask_boxes(masks).tolist()):
                 if a and k not in gone and k not in big:
-                    boxes.setdefault(k, []).append((stats["frames"], b))
+                    boxes.setdefault(export[k], []).append((stats["frames"], b))
         for k in gone | big:
             tracker.remove(k)
         stats["most"] = max(stats["most"], len(set(ids) - gone - big))

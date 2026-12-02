@@ -62,14 +62,38 @@ class FakeDetector:
         return []
 
 
+def grey(d, frames):
+    video = Path(d, "grey.mp4")
+    out = cv2.VideoWriter(str(video), cv2.VideoWriter_fourcc(*"mp4v"), 30, (64, 64))
+    for _ in range(frames):
+        out.write(np.full((64, 64, 3), 128, np.uint8))
+    out.release()
+    return video
+
+
+class Restart(FakeTracker):
+    """Object 1 for two frames, nothing on frame 2, then the tracker gives id 1 to a new object."""
+
+    def __init__(self):
+        self.ids, self.removed, self.t = [1], [], 0
+
+    def step(self, rgb):
+        self.ids, self.t = ([] if self.t == 2 else [1]), self.t + 1
+        return super().step(rgb) if self.ids else None
+
+
+class IdUsedAgain(unittest.TestCase):
+    def test_a_new_object_with_an_old_tracker_id_is_a_new_track(self):
+        with tempfile.TemporaryDirectory() as d:
+            track.track_redetect(Restart(), FakeDetector(), grey(d, 5), ["x"], 15, 0.35, Path(d, "o.mp4"))
+            got = json.loads(Path(d, "o.tracks.json").read_text())["tracks"]
+        self.assertEqual([(t["id"], [f["frame"] for f in t["frames"]]) for t in got], [(1, [0, 1]), (2, [3, 4])])
+
+
 class TooBig(unittest.TestCase):
     def test_background_mask_ends_and_is_not_drawn(self):
         with tempfile.TemporaryDirectory() as d:
-            video = Path(d, "grey.mp4")
-            out = cv2.VideoWriter(str(video), cv2.VideoWriter_fourcc(*"mp4v"), 30, (64, 64))
-            for _ in range(3):
-                out.write(np.full((64, 64, 3), 128, np.uint8))
-            out.release()
+            video = grey(d, 3)
             tr = FakeTracker()
             s = track.track_redetect(tr, FakeDetector(), video, ["x"], 15, 0.35, Path(d, "o.mp4"))
             _, first = cv2.VideoCapture(str(Path(d, "o.mp4"))).read()

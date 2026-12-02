@@ -428,7 +428,7 @@
              "first_t": 1.5, "last_t": 7.0, "frames_seen": 166, "travel_px": 420.5,
              "frames": [{"frame": 45, "t": 1.5, "score": 1.0, "box": [611, 402, 668, 540]}]}]}</code></pre>
 <ul>
-  <li><code>id</code> is the object number in the output video.</li>
+  <li><code>id</code> is the number of the object in this file. Each new object gets the next number. This is also true when the tracker starts its own numbers again at 1 after all objects ended.</li>
   <li><code>class</code> is the text of <code>--text</code>. The tool does not record which name gave the box.</li>
   <li><code>frame</code> starts at 0. <code>t</code> is the frame number divided by <code>fps</code>, in seconds.</li>
   <li><code>box</code> is the box of the mask: x0, y0, x1, y1 in pixels of the video. A frame with an empty mask has no entry.</li>
