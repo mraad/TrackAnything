@@ -200,7 +200,8 @@ def redetect_loop(tracker, detector, video, names, every, threshold, out):
         if not ok:
             break
         h, w = bgr.shape[:2]
-        rgb = torch.from_numpy(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)).permute(2, 0, 1).cuda()
+        frame = torch.from_numpy(bgr).cuda()  # the overlay is drawn on the GPU: the CPU blend took a third of the loop
+        rgb = frame.flip(-1).permute(2, 0, 1).contiguous()
         known = set(tracker.ids)
         if stats["frames"] % every == 0:
             t1 = time.perf_counter()
@@ -211,21 +212,21 @@ def redetect_loop(tracker, detector, video, names, every, threshold, out):
         logits = tracker.step(rgb)
         ids = list(tracker.ids)
         if logits is None:
-            masks, areas = None, None
-            layers = []
+            masks, areas, pixels = None, None, []
         else:
-            masks = torch.nn.functional.interpolate(logits[:, None].float(), (h, w), mode="bilinear", align_corners=False)[:, 0] > 0
+            masks = torch.nn.functional.interpolate(logits[:, None].float().to(frame.device), (h, w), mode="bilinear", align_corners=False)[:, 0] > 0
             areas = masks.flatten(1).sum(1)
-            layers = masks.cpu().numpy()
-        big = {k for k, m in zip(ids, layers) if m.mean() >= TOO_BIG}
-        for k, m in zip(ids, layers):
-            if k not in big:
-                bgr[m] = (0.5 * bgr[m] + 0.5 * np.array(colour(k - 1))).astype(np.uint8)
+            pixels = areas.tolist()
+        big = {k for k, a in zip(ids, pixels) if a / (h * w) >= TOO_BIG}
+        for k, m in zip(ids, masks if masks is not None else []):
+            if k not in big:  # 0.5 * x + 0.5 * c is exact in float32 for 0-255; the cast truncates as numpy astype did
+                c = torch.tensor(colour(k - 1), dtype=torch.float32, device=frame.device)
+                frame = torch.where(m[..., None], (0.5 * frame + 0.5 * c).to(torch.uint8), frame)
         if writer is None:
             writer = cv2.VideoWriter(str(out), cv2.VideoWriter_fourcc(*"mp4v"), fps_in, (w, h))
-        writer.write(bgr)
-        if not stats["frames"] and len(layers):
-            stats["area0"] = float(np.any(layers, 0).mean())
+        writer.write(frame.cpu().numpy())
+        if not stats["frames"] and masks is not None and len(masks):
+            stats["area0"] = int(masks.any(0).sum()) / (h * w)
         new = [i for i, k in enumerate(ids) if k not in known]
         stats["added"] += len(new)
         gone = set()
@@ -233,8 +234,8 @@ def redetect_loop(tracker, detector, video, names, every, threshold, out):
             if masks is not None and on_old(masks, areas, i, new, [j for j, k in enumerate(ids) if k in big]):
                 gone.add(ids[i])
                 stats["duplicates"] += 1
-        for k, m in zip(ids, layers):
-            empty[k] = empty.get(k, 0) + 1 if not m.any() else 0
+        for k, a in zip(ids, pixels):
+            empty[k] = empty.get(k, 0) + 1 if not a else 0
             if empty[k] == LOST:
                 gone.add(k)
                 stats["ended"] += 1
