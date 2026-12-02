@@ -10,6 +10,7 @@ that have gone (EfficientTAM, one run).
 """
 
 import argparse
+import json
 import os
 import sys
 import tempfile
@@ -193,6 +194,7 @@ def redetect_loop(tracker, detector, video, names, every, threshold, out):
         raise SystemExit(f"cannot open {video}")
     fps_in, writer = cap.get(cv2.CAP_PROP_FPS) or 25.0, None
     masks, areas, empty = None, None, {}  # masks of the last frame, in tracker.ids order; frames each id has been empty
+    boxes = {}  # id -> [(frame, box of the mask)], for the tracks JSON
     stats = dict(frames=0, added=0, ended=0, duplicates=0, too_big=0, most=0, detect_s=0.0, area0=0.0)
     t0 = time.perf_counter()
     while True:
@@ -240,6 +242,10 @@ def redetect_loop(tracker, detector, video, names, every, threshold, out):
                 gone.add(k)
                 stats["ended"] += 1
         stats["too_big"] += len(big - gone)
+        if masks is not None:
+            for k, a, b in zip(ids, pixels, mask_boxes(masks).tolist()):
+                if a and k not in gone and k not in big:
+                    boxes.setdefault(k, []).append((stats["frames"], b))
         for k in gone | big:
             tracker.remove(k)
         stats["most"] = max(stats["most"], len(set(ids) - gone - big))
@@ -249,7 +255,31 @@ def redetect_loop(tracker, detector, video, names, every, threshold, out):
     if not stats["frames"]:
         raise SystemExit(f"no frames decoded from {video}")
     stats["seconds"] = time.perf_counter() - t0
+    write_tracks(boxes, Path(out).with_suffix(".tracks.json"), fps_in, stats["frames"], " . ".join(names), Path(video).name)
     return stats
+
+
+def mask_boxes(masks):
+    """[n,h,w] bool masks -> [n,4] x0,y0,x1,y1 of each mask (zeros for an empty mask)."""
+    cols, rows = masks.any(1).int(), masks.any(2).int()
+    w, h = cols.shape[1], rows.shape[1]
+    box = torch.stack([cols.argmax(1), rows.argmax(1), w - cols.flip(1).argmax(1), h - rows.flip(1).argmax(1)], 1)
+    return box * masks.flatten(1).any(1)[:, None]
+
+
+def write_tracks(boxes, path, fps, frame_count, label, video):
+    """One entry per object: the same file layout as yolo-kalman's <clip>.tracks.json, so one tool reads both.
+    boxes: {id: [(frame, [x0, y0, x1, y1]), ...]} from the masks."""
+    tracks = []
+    for k, fr in sorted(boxes.items()):
+        ctr = [((b[0] + b[2]) / 2, (b[1] + b[3]) / 2) for _, b in fr]
+        xs, ys = zip(*ctr)
+        tracks.append({"id": k, "class": label, "first_frame": fr[0][0], "last_frame": fr[-1][0],
+                       "first_t": round(fr[0][0] / fps, 3), "last_t": round(fr[-1][0] / fps, 3), "frames_seen": len(fr),
+                       "travel_px": round(((max(xs) - min(xs)) ** 2 + (max(ys) - min(ys)) ** 2) ** 0.5, 1),
+                       "frames": [{"frame": f, "t": round(f / fps, 3), "score": 1.0, "box": b} for f, b in fr]})
+    path.write_text(json.dumps({"video": video, "fps": fps, "frame_count": frame_count,
+                                "box": "x0,y0,x1,y1 in video pixels", "tracks": tracks}, separators=(",", ":")))
 
 
 def on_old(masks, areas, i, new, skip=()):

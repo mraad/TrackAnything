@@ -58,7 +58,7 @@ Corrections on a later frame (EfficientTAM only, manual 5.7): `--fix FRAME:OBJ:x
 
 FPS is the wall time of `propagate_in_video` over all frames (model plus mask copy to CPU), with bf16 autocast and the EfficientTAM image encoder compiled.
 
-Objects that enter later (EfficientTAM only, manual 5.8): `--text "car . truck" --redetect 15` runs the detector every 15 frames, skips boxes with IoU ≥ 0.5 against a tracked mask's box, starts a track for each other box, removes it if its first mask lies on a tracked mask, and ends tracks that stay empty for 15 frames or cover a quarter of the frame. On the motorway clip: 52 objects at 2.0 FPS, against 19 objects at 3.8 FPS with one detection. Offline only.
+Objects that enter later (EfficientTAM only, manual 5.8): `--text "car . truck" --redetect 15` runs the detector every 15 frames, skips boxes with IoU ≥ 0.5 against a tracked mask's box, starts a track for each other box, removes it if its first mask lies on a tracked mask, and ends tracks that stay empty for 15 frames or cover a quarter of the frame. On the motorway clip: 52 objects at 2.0 FPS, against 19 objects at 3.8 FPS with one detection. Offline only. It also writes `<out>.tracks.json`: one entry per object with the box of its mask on each frame (the same layout as the tracks file of [yolo-kalman](https://github.com/mraad/yolo-kalman), so its `scripts/track_sheet.py` makes contact sheets from either).
 
 Results (2026-11-04, spark2 GB10, torch 2.14.1+cu130, `albatross.mp4` 300 frames 960×540, one object):
 
@@ -148,6 +148,8 @@ Results 2026-11-04, on `data/albatross.mp4`: spark2 EfficientTAM-S 37/37 OK; spa
 ### Crowd smoke test (22 players)
 
 An overhead team-sport clip (scratch scripts, not the live app, which allows 8 objects): LLMDet finds all 22 players on frame 0 at box threshold 0.30 (20 at the default 0.35). Detect-once + SAM2.1 keeps 20 masks at 1.6 FPS with few identity jumps; EfficientTAM-S keeps 19 at 6.8 FPS but merges masks in the pile. A prototype with re-detection every 15 frames and box-IoU matching made duplicate masks; `--redetect 15` compares masks and ends tracks: 27 objects at 2.8 FPS, masks still merge in the pile. YOLO26 + ByteTrack/BoT-SORT ran at 56–71 FPS but fragmented identities (65–81 IDs for 22 players) and is not used: AGPL-3.0, no Ultralytics licence. Manual 10.5 has the tables.
+
+A crowded lounge seen from above (private CCTV clip, 1 minute, 1588×886, about 29 people tracked per frame; not in this repository): `--text "person" --threshold 0.30 --redetect 15` with EfficientTAM-S ran at 3.3 FPS on an RTX PRO 6000 (59 objects, 322 duplicates removed). On contact sheets of the 20 objects that moved farthest, the mask went to another person or to luggage in 9 or 10 rows. yolo-kalman (detector + Kalman + Hungarian, no masks) had 4 such rows on the same minute at 115 FPS on a DGX Spark. For "track every person in a long clip", use that project; this one is for a few objects that you point at or name.
 
 ## References
 
