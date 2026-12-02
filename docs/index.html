@@ -413,6 +413,7 @@
 <ol class="steps">
   <li>Find the names of the objects, for example <code>car . truck</code>.</li>
   <li>Run <code>./run_spark2.sh my.mp4 --text "car . truck" --threshold 0.30 --redetect 15 --out results/my.mp4</code>.</li>
+  <li>Read <code>results/my.tracks.json</code> for the tracks. It has one entry for each object: the first and last frame, and the box of the mask on each frame. The layout is below this procedure.</li>
   <li>Read the <code>objects:</code> line of the output.</li>
   <li>Open the output video.</li>
   <li>Make sure that new objects get a mask, and that one object does not have two masks.</li>
@@ -421,6 +422,22 @@
   <img src="img/redetect.jpg" alt="Four frames of a motorway. Top row: cars on the right road have no mask. Bottom row: the same frames, and the cars on the right road have masks" width="960" height="384">
   <figcaption>Figure 7. Frames 150 and 299 of a motorway clip, EfficientTAM-S. Top: the detector runs on frame 0 only. The cars that come onto the right road after frame 0 have no mask. Bottom: <code>--redetect 15</code>. These cars have masks. Video: "Motorway A40 - on bridge above the traffic" by Kathinka Engels / Sounds of Changes, CC BY 3.0, via Wikimedia Commons. The figure is cropped and has masks added.</figcaption>
 </figure>
+<p>The tracks file has this layout. It is the layout of the tracks file of the yolo-kalman project.</p>
+<pre><code>{"video": "my.mp4", "fps": 30.0, "frame_count": 300, "box": "x0,y0,x1,y1 in video pixels",
+ "tracks": [{"id": 3, "class": "car . truck", "first_frame": 45, "last_frame": 210,
+             "first_t": 1.5, "last_t": 7.0, "frames_seen": 166, "travel_px": 420.5,
+             "frames": [{"frame": 45, "t": 1.5, "score": 1.0, "box": [611, 402, 668, 540]}]}]}</code></pre>
+<ul>
+  <li><code>id</code> is the number of the object in this file. Each new object gets the next number. This is also true when the tracker starts its own numbers again at 1 after all objects ended.</li>
+  <li><code>class</code> is the text of <code>--text</code>. The tool does not record which name gave the box.</li>
+  <li><code>frame</code> starts at 0. <code>t</code> is the frame number divided by <code>fps</code>, in seconds.</li>
+  <li><code>box</code> is the box of the mask: x0, y0, x1, y1 in pixels of the video. A frame with an empty mask has no entry.</li>
+  <li><code>score</code> is always 1.0. A mask has no detector score.</li>
+  <li><code>travel_px</code> is the diagonal of the rectangle that contains all box centres of the object.</li>
+</ul>
+<p>To see one row of pictures for each object, use the contact-sheet tool of a yolo-kalman checkout on a host with its environment:</p>
+<pre><code>./run.sh scripts/track_sheet.py my.mp4 my.tracks.json --out sheet --top 40 --moving</code></pre>
+<p>If all pictures of a row show the same object, the number stayed on that object.</p>
 <p>The sequence for each frame is:</p>
 <ol>
   <li><b>Detect.</b> On every Nth frame, the detector finds boxes for the names.</li>
@@ -953,6 +970,7 @@
 <ul>
   <li>The detector finds all players on the first frame when the box threshold is 0.30.</li>
   <li>Mask tracking keeps the identity of most players, but its time grows with each object. 22 objects are too many for the live app.</li>
+  <li>A second test used a private clip of a crowded lounge, seen from above (1 minute, 1588 × 886, approximately 29 tracked people in each frame). <code>--text "person" --threshold 0.30 --redetect 15</code> with EfficientTAM-S gave 3.3 FPS on an RTX PRO 6000, with 59 objects. In 9 or 10 of the 20 objects that moved farthest, the mask moved to a different person or to luggage. The yolo-kalman project (detector, Kalman filter and Hungarian assignment, no masks) had 4 such objects on the same minute at 115 FPS on a DGX Spark. To track all people in a long clip, use that project.</li>
   <li>The prototype with periodic detection added duplicates, because it matched on box IoU. <code>track.py --redetect</code> compares the new masks and ends stopped tracks (5.8). It is not in the live app: the detector stops the frame loop for approximately 0.2 s each time, and more objects make each frame slower.</li>
   <li>YOLO with ByteTrack or BoT-SORT runs in real time, but it gives boxes only and breaks the identity of each player approximately 3 times. This project does not use YOLO (14.3).</li>
 </ul>
